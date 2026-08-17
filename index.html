@@ -84,6 +84,14 @@
         .chart-card { background: #fff; padding: 15px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); width: 300px; text-align: center; }
         .chart-card h4 { margin: 0 0 10px 0; font-size: 0.9rem; color: var(--navy); }
 
+        /* CSS MỚI CHO CHỨC NĂNG IN */
+        .print-area { display: none; padding: 40px; background: white; color: black; line-height: 1.6; }
+        @media print {
+            body * { visibility: hidden; }
+            .print-area, .print-area * { visibility: visible; }
+            .print-area { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
+        }
+
         @media (max-width: 768px) {
             main { flex-direction: column; overflow-y: auto; }
             .sidebar { width: 100%; order: 2; box-shadow: none; border: 1px solid #ddd; }
@@ -146,6 +154,8 @@
             <div class="admin-tabs">
                 <div class="tab-link active" onclick="showTab('questions')">QUẢN LÝ CÂU HỎI</div>
                 <div class="tab-link" onclick="showTab('results')">KẾT QUẢ THI</div>
+                <div class="tab-link" onclick="showTab('create-exam')" style="background:#27ae60; color:white;">Tạo đề thi</div>
+                <div class="tab-link" onclick="showTab('database-pool')" style="background:#2980b9; color:white;">KHO DỮ LIỆU</div>
                 <button class="btn-red" onclick="location.reload()" style="margin-left:auto; background:#666; padding: 5px 10px; font-size: 10px;">ĐĂNG XUẤT</button>
             </div>
 
@@ -191,7 +201,6 @@
                     </div>
                 </div>
 
-                <!-- KHU VỰC BIỂU ĐỒ ĐƠN VỊ -->
                 <div class="charts-wrapper" id="unit-charts-container"></div>
 
                 <div style="overflow-x:auto; margin-top:10px;">
@@ -213,6 +222,77 @@
                     </table>
                 </div>
             </div>
+
+            <!-- TAB: TẠO ĐỀ THI -->
+            <div id="tab-create-exam" class="hidden">
+                <h3 style="color:var(--army-red); text-align: center;">TẠO ĐỀ THI TỰ LUẬN</h3>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div style="background:#f9f9f9; padding: 15px; border-radius: 10px; border: 1px solid #ddd;">
+                        <label style="color: var(--navy); font-size: 1rem;">Học phần lý luận:</label>
+                        <textarea id="input-ly-luan" rows="4" style="width:100%; margin: 10px 0;" placeholder="Nhập 1 câu hỏi lý luận..."></textarea>
+                        <button class="btn-red" style="width: 100%;" onclick="saveToPool('ly-luan')">LƯU VÀO KHO LÝ LUẬN</button>
+                    </div>
+                    <div style="background:#f9f9f9; padding: 15px; border-radius: 10px; border: 1px solid #ddd;">
+                        <label style="color: var(--navy); font-size: 1rem;">Học phần CTĐ-CTCT:</label>
+                        <textarea id="input-ctct" rows="4" style="width:100%; margin: 10px 0;" placeholder="Nhập 1 câu hỏi CTĐ-CTCT..."></textarea>
+                        <button class="btn-red" style="width: 100%;" onclick="saveToPool('ctct')">LƯU VÀO KHO CTĐ-CTCT</button>
+                    </div>
+                </div>
+                <div style="margin-top:30px; text-align: center; border-top: 2px dashed #ccc; padding-top: 20px;">
+                    <button class="btn-red" style="background:#27ae60; padding: 15px 40px; font-size: 1.2rem;" onclick="generateAndPrint()">TRỘN ĐỀ & XUẤT BẢN IN</button>
+                    <p style="font-size: 0.9rem; color: #666; margin-top:10px;">(Hệ thống tự động chọn ngẫu nhiên mỗi học phần 1 câu từ kho dữ liệu)</p>
+                </div>
+            </div>
+
+            <!-- TAB: KHO DỮ LIỆU -->
+            <div id="tab-database-pool" class="hidden">
+                <h3 style="color:var(--navy); text-align: center;">KHO DỮ LIỆU CÂU HỎI TỰ LUẬN</h3>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div>
+                        <h4 style="background:var(--army-red); color:white; padding: 10px; margin:0; border-radius: 5px 5px 0 0;">Học phần lý luận</h4>
+                        <div id="view-ly-luan" style="height: 400px; overflow-y: auto; border: 1px solid #ddd; background: white; padding: 10px;"></div>
+                    </div>
+                    <div>
+                        <h4 style="background:var(--blue-main); color:white; padding: 10px; margin:0; border-radius: 5px 5px 0 0;">Học phần CTĐ-CTCT</h4>
+                        <div id="view-ctct" style="height: 400px; overflow-y: auto; border: 1px solid #ddd; background: white; padding: 10px;"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- KHU VỰC IN -->
+    <div id="print-section" class="print-area">
+        <div style="display:flex; justify-content: space-between; text-align: center;">
+            <div style="width: 40%;">
+                <div id="print-unit-header">TRƯỜNG QUÂN SỰ QĐ 34</div>
+                <div style="font-weight: bold; text-decoration: underline;">HỘI ĐỒNG THI</div>
+            </div>
+            <div style="width: 55%;">
+                <div style="font-weight: bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                <div style="font-weight: bold; text-decoration: underline;">Độc lập - Tự do - Hạnh phúc</div>
+            </div>
+        </div>
+        <div style="text-align: center; margin-top: 30px;">
+            <h2 style="margin-bottom: 5px;">ĐỀ THI KIỂM TRA</h2>
+            <div style="font-style: italic;">(Thời gian làm bài: ........ phút)</div>
+        </div>
+        <div style="margin-top: 30px;">
+            <p><strong>Họ và tên:</strong> ..........................................................................................</p>
+            <p><strong>Cấp bậc, chức vụ:</strong> ..................................................................................</p>
+            <p><strong>Đơn vị:</strong> ..................................................................................................</p>
+        </div>
+        <div style="margin-top: 40px; font-size: 1.2rem;">
+            <p><strong>NỘI DUNG ĐỀ THI:</strong></p>
+            <p><strong>Câu 1 (Học phần lý luận):</strong> <span id="print-q1"></span></p>
+            <p><strong>Câu 2 (Học phần CTĐ-CTCT):</strong> <span id="print-q2"></span></p>
+        </div>
+        <div style="margin-top: 60px; text-align: right; padding-right: 50px;">
+            <p>............, ngày ...... tháng ...... năm 202...</p>
+            <p style="font-weight: bold; margin-right: 60px;">GIÁO VIÊN</p>
+            <br><br><br>
+            <p style="font-weight: bold; margin-right: 30px;">..........................................</p>
         </div>
     </div>
 
@@ -254,7 +334,7 @@
     </div>
 
 <script>
-    // --- FIREBASE CONFIG ---
+    // --- FIREBASE CONFIG (GIỮ NGUYÊN) ---
     const firebaseConfig = {
         apiKey: "AIzaSyA2Zig8bOMyKAc0YtN1_NJG1f-8sA0itls",
         authDomain: "hethongbandanthat.firebaseapp.com",
@@ -274,7 +354,6 @@
     let currentActiveSet = "Chung";
     let examQuestions = [], currentQ = 0, answers = [], timeLeft = 0, timer, userData = {}, isReview = false, startTimestamp = 0;
     let currentRoomID = "";
-    let chartInstances = {}; 
 
     window.onload = function() {
         const params = new URLSearchParams(window.location.search);
@@ -283,8 +362,10 @@
             document.getElementById('login-room-id-input').value = currentRoomID;
         }
         renderAdmin();
+        renderPoolView();
     };
 
+    // NGĂN CHẶN F12, CHUỘT PHẢI
     document.addEventListener('keydown', function(e) {
         if (e.keyCode == 123 || (e.ctrlKey && e.shiftKey && (e.keyCode == 73 || e.keyCode == 74)) || (e.ctrlKey && e.keyCode == 85)) e.preventDefault();
         if (e.ctrlKey && (e.keyCode == 67 || e.keyCode == 86 || e.keyCode == 83)) e.preventDefault();
@@ -417,11 +498,9 @@
                 d.onclick = () => { 
                     const pos = answers[idx].indexOf(i);
                     if (q.correct.length <= 1) {
-                        // CHẾ ĐỘ 1 ĐÁP ÁN: Click chọn 1 cái, click lại để bỏ chọn, không mất câu còn lại
                         if (pos > -1) answers[idx] = []; 
                         else answers[idx] = [i];
                     } else {
-                        // CHẾ ĐỘ NHIỀU ĐÁP ÁN: Click Toggle
                         if(pos > -1) answers[idx].splice(pos, 1);
                         else answers[idx].push(i);
                     }
@@ -468,29 +547,91 @@
     function showTab(t) { 
         document.getElementById('tab-questions').classList.toggle('hidden', t!=='questions'); 
         document.getElementById('tab-results').classList.toggle('hidden', t!=='results'); 
+        document.getElementById('tab-create-exam').classList.toggle('hidden', t!=='create-exam');
+        document.getElementById('tab-database-pool').classList.toggle('hidden', t!=='database-pool');
         if(t==='results') startListeningResults(); 
+        if(t==='database-pool') renderPoolView();
     }
-    
+
+    // --- CHỨC NĂNG MỚI: KHO TỰ LUẬN & IN ĐỀ ---
+
+    function saveToPool(type) {
+        const inputId = type === 'ly-luan' ? 'input-ly-luan' : 'input-ctct';
+        const storageKey = type === 'ly-luan' ? 'pool_ly_luan' : 'pool_ctct';
+        const content = document.getElementById(inputId).value.trim();
+        
+        if(!content) return alert("Vui lòng nhập nội dung câu hỏi!");
+        
+        let pool = JSON.parse(localStorage.getItem(storageKey)) || [];
+        pool.push(content);
+        localStorage.setItem(storageKey, JSON.stringify(pool));
+        
+        document.getElementById(inputId).value = '';
+        alert("Đã lưu câu hỏi vào kho thành công!");
+        renderPoolView();
+    }
+
+    function renderPoolView() {
+        const poolLyLuan = JSON.parse(localStorage.getItem('pool_ly_luan')) || [];
+        const poolCtct = JSON.parse(localStorage.getItem('pool_ctct')) || [];
+        
+        const containerLyLuan = document.getElementById('view-ly-luan');
+        const containerCtct = document.getElementById('view-ctct');
+        
+        containerLyLuan.innerHTML = poolLyLuan.length ? poolLyLuan.map((q, i) => `
+            <div style="padding:8px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; font-size: 0.85rem;">
+                <span>${i+1}. ${q}</span>
+                <button onclick="deleteFromPool('ly-luan', ${i})" style="color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
+            </div>`).join('') : '<p style="color:#999; text-align:center;">Kho trống</p>';
+            
+        containerCtct.innerHTML = poolCtct.length ? poolCtct.map((q, i) => `
+            <div style="padding:8px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; font-size: 0.85rem;">
+                <span>${i+1}. ${q}</span>
+                <button onclick="deleteFromPool('ctct', ${i})" style="color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
+            </div>`).join('') : '<p style="color:#999; text-align:center;">Kho trống</p>';
+    }
+
+    function deleteFromPool(type, index) {
+        const storageKey = type === 'ly-luan' ? 'pool_ly_luan' : 'pool_ctct';
+        let pool = JSON.parse(localStorage.getItem(storageKey)) || [];
+        if(confirm("Bạn có chắc chắn muốn xoá câu hỏi này?")) {
+            pool.splice(index, 1);
+            localStorage.setItem(storageKey, JSON.stringify(pool));
+            renderPoolView();
+        }
+    }
+
+    function generateAndPrint() {
+        const poolLyLuan = JSON.parse(localStorage.getItem('pool_ly_luan')) || [];
+        const poolCtct = JSON.parse(localStorage.getItem('pool_ctct')) || [];
+        
+        if(poolLyLuan.length === 0 || poolCtct.length === 0) {
+            return alert("Kho dữ liệu học phần lý luận hoặc CTĐ-CTCT đang trống. Vui lòng nhập dữ liệu trước!");
+        }
+        
+        const q1 = poolLyLuan[Math.floor(Math.random() * poolLyLuan.length)];
+        const q2 = poolCtct[Math.floor(Math.random() * poolCtct.length)];
+        
+        document.getElementById('print-q1').innerText = q1;
+        document.getElementById('print-q2').innerText = q2;
+        
+        window.print();
+    }
+
+    // CÁC HÀM CŨ (GIỮ NGUYÊN)
     function startListeningResults() {
         db.ref('quiz_results/' + currentRoomID).on('value', (snapshot) => {
-            const list = document.getElementById('admin-result-list'); 
-            list.innerHTML = '';
-            const container = document.getElementById('unit-charts-container');
-            container.innerHTML = '';
-            
+            const list = document.getElementById('admin-result-list'); list.innerHTML = '';
+            const container = document.getElementById('unit-charts-container'); container.innerHTML = '';
             if(snapshot.exists()) {
                 const rawData = Object.values(snapshot.val());
                 rawData.sort((a, b) => a.unit.localeCompare(b.unit) || a.extra.localeCompare(b.extra));
-
                 let unitGroup = {};
                 rawData.forEach(res => {
                     if(!unitGroup[res.unit]) unitGroup[res.unit] = { "GIỎI": 0, "KHÁ": 0, "ĐẠT": 0, "KHÔNG ĐẠT": 0, total: 0 };
-                    unitGroup[res.unit][res.classification]++;
-                    unitGroup[res.unit].total++;
-
+                    unitGroup[res.unit][res.classification]++; unitGroup[res.unit].total++;
                     list.innerHTML += `<tr><td>${res.unit}</td><td>${res.extra || ''}</td><td>${res.name}</td><td>${res.set}</td><td style="text-align:center">${res.correctCount}/${res.totalQuestions}</td><td style="color:red; font-weight:bold">${res.score}</td><td>${res.classification}</td><td>${res.date}</td><td>${res.duration}</td></tr>`;
                 });
-
                 Object.keys(unitGroup).forEach(unitName => {
                     const canvasId = `chart-${unitName.replace(/\s/g, '')}`;
                     container.innerHTML += `<div class="chart-card"><h4>${unitName}</h4><canvas id="${canvasId}"></canvas></div>`;
@@ -502,17 +643,7 @@
 
     function renderUnitChart(id, stats) {
         const ctx = document.getElementById(id).getContext('2d');
-        new Chart(ctx, {
-            type: 'pie',
-            data: {
-                labels: ['Giỏi', 'Khá', 'Đạt', 'K.Đạt'],
-                datasets: [{
-                    data: [stats["GIỎI"], stats["KHÁ"], stats["ĐẠT"], stats["KHÔNG ĐẠT"]],
-                    backgroundColor: ['#27ae60', '#2980b9', '#f1c40f', '#c0392b']
-                }]
-            },
-            options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } } }
-        });
+        new Chart(ctx, { type: 'pie', data: { labels: ['Giỏi', 'Khá', 'Đạt', 'K.Đạt'], datasets: [{ data: [stats["GIỎI"], stats["KHÁ"], stats["ĐẠT"], stats["KHÔNG ĐẠT"]], backgroundColor: ['#27ae60', '#2980b9', '#f1c40f', '#c0392b'] }] }, options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } } } });
     }
 
     function saveQuestion() {
@@ -532,7 +663,6 @@
         const wb = XLSX.utils.book_new();
         const wsDetails = XLSX.utils.table_to_sheet(table);
         XLSX.utils.book_append_sheet(wb, wsDetails, "Danh sách chi tiết");
-
         db.ref('quiz_results/' + currentRoomID).once('value', (snapshot) => {
             if(!snapshot.exists()) return;
             const data = Object.values(snapshot.val());
@@ -546,9 +676,7 @@
                 statsData[r.unit].total++;
             });
             const statsRows = [["ĐƠN VỊ", "TỔNG NGƯỜI THI", "GIỎI (%)", "KHÁ (%)", "ĐẠT (%)", "KHÔNG ĐẠT (%)"]];
-            Object.values(statsData).forEach(s => {
-                statsRows.push([s.unit, s.total, `${s.gioi} (${((s.gioi/s.total)*100).toFixed(1)}%)`, `${s.kha} (${((s.kha/s.total)*100).toFixed(1)}%)`, `${s.dat} (${((s.dat/s.total)*100).toFixed(1)}%)`, `${s.ko} (${((s.ko/s.total)*100).toFixed(1)}%)` ]);
-            });
+            Object.values(statsData).forEach(s => { statsRows.push([s.unit, s.total, `${s.gioi} (${((s.gioi/s.total)*100).toFixed(1)}%)`, `${s.kha} (${((s.kha/s.total)*100).toFixed(1)}%)`, `${s.dat} (${((s.dat/s.total)*100).toFixed(1)}%)`, `${s.ko} (${((s.ko/s.total)*100).toFixed(1)}%)` ]); });
             const wsStats = XLSX.utils.aoa_to_sheet(statsRows);
             XLSX.utils.book_append_sheet(wb, wsStats, "Thống kê phân loại");
             XLSX.writeFile(wb, `KetQuaThi_${currentRoomID}.xlsx`);
