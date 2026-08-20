@@ -229,19 +229,22 @@
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px;">
                     <div style="background:#f9f9f9; padding: 15px; border-radius: 10px; border: 1px solid #ddd;">
                         <label style="color: var(--navy); font-size: 1rem;">Học phần lý luận:</label>
-                        <textarea id="input-ly-luan" rows="4" style="width:100%; margin: 10px 0;" placeholder="Nhập 1 câu hỏi lý luận..."></textarea>
+                        <textarea id="input-ly-luan" rows="3" style="width:100%; margin: 5px 0;" placeholder="Nhập câu hỏi lý luận..."></textarea>
+                        <textarea id="input-ly-luan-ans" rows="4" style="width:100%; margin: 5px 0; border: 1px solid #27ae60;" placeholder="Nhập ĐÁP ÁN lý luận..."></textarea>
                         <button class="btn-red" style="width: 100%;" onclick="saveToPool('ly-luan')">LƯU VÀO KHO LÝ LUẬN</button>
                     </div>
                     <div style="background:#f9f9f9; padding: 15px; border-radius: 10px; border: 1px solid #ddd;">
                         <label style="color: var(--navy); font-size: 1rem;">Học phần CTĐ-CTCT:</label>
-                        <textarea id="input-ctct" rows="4" style="width:100%; margin: 10px 0;" placeholder="Nhập 1 câu hỏi CTĐ-CTCT..."></textarea>
+                        <textarea id="input-ctct" rows="3" style="width:100%; margin: 5px 0;" placeholder="Nhập câu hỏi CTĐ-CTCT..."></textarea>
+                        <textarea id="input-ctct-ans" rows="4" style="width:100%; margin: 5px 0; border: 1px solid #27ae60;" placeholder="Nhập ĐÁP ÁN CTĐ-CTCT..."></textarea>
                         <button class="btn-red" style="width: 100%;" onclick="saveToPool('ctct')">LƯU VÀO KHO CTĐ-CTCT</button>
                     </div>
                 </div>
-                <div style="margin-top:30px; text-align: center; border-top: 2px dashed #ccc; padding-top: 20px;">
-                    <button class="btn-red" style="background:#27ae60; padding: 15px 40px; font-size: 1.2rem;" onclick="generateAndPrint()">TRỘN ĐỀ & XUẤT BẢN IN</button>
-                    <p style="font-size: 0.9rem; color: #666; margin-top:10px;">(Hệ thống tự động chọn ngẫu nhiên mỗi học phần 1 câu từ kho dữ liệu)</p>
+                <div style="margin-top:30px; text-align: center; border-top: 2px dashed #ccc; padding-top: 20px; display: flex; justify-content: center; gap: 20px;">
+                    <button class="btn-red" style="background:#27ae60; padding: 15px 40px; font-size: 1.1rem;" onclick="generateAndPrint(false)">TRỘN ĐỀ & XUẤT ĐỀ THI</button>
+                    <button class="btn-red" style="background:#2980b9; padding: 15px 40px; font-size: 1.1rem;" onclick="generateAndPrint(true)">XUẤT ĐÁP ÁN</button>
                 </div>
+                <p style="text-align: center; font-size: 0.9rem; color: #666; margin-top:10px;">(Hệ thống tự động chọn ngẫu nhiên mỗi học phần 1 câu từ kho dữ liệu)</p>
             </div>
 
             <!-- TAB: KHO DỮ LIỆU -->
@@ -275,18 +278,21 @@
             </div>
         </div>
         <div style="text-align: center; margin-top: 30px;">
-            <h2 style="margin-bottom: 5px;">ĐỀ THI KIỂM TRA</h2>
-            <div style="font-style: italic;">(Thời gian làm bài: ........ phút)</div>
+            <h2 id="print-title" style="margin-bottom: 5px;">ĐỀ THI KIỂM TRA</h2>
+            <div id="print-subtitle" style="font-style: italic;">(Thời gian làm bài: ........ phút)</div>
         </div>
-        <div style="margin-top: 30px;">
+        <div id="print-info-fields" style="margin-top: 30px;">
             <p><strong>Họ và tên:</strong> ..........................................................................................</p>
             <p><strong>Cấp bậc, chức vụ:</strong> ..................................................................................</p>
             <p><strong>Đơn vị:</strong> ..................................................................................................</p>
         </div>
-        <div style="margin-top: 40px; font-size: 1.2rem;">
-            <p><strong>NỘI DUNG ĐỀ THI:</strong></p>
-            <p><strong>Câu 1 (Học phần lý luận):</strong> <span id="print-q1"></span></p>
-            <p><strong>Câu 2 (Học phần CTĐ-CTCT):</strong> <span id="print-q2"></span></p>
+        <div style="margin-top: 40px; font-size: 1.1rem;">
+            <p><strong id="content-label">NỘI DUNG ĐỀ THI:</strong></p>
+            <p><strong>Câu 1 (Lý luận):</strong> <span id="print-q1"></span></p>
+            <div id="ans-1-wrap" class="hidden" style="margin-top:5px; padding-left: 20px; border-left: 2px solid #ccc; font-style: italic;"><b>Đáp án:</b> <span id="print-a1"></span></div>
+            
+            <p style="margin-top:20px;"><strong>Câu 2 (CTĐ-CTCT):</strong> <span id="print-q2"></span></p>
+            <div id="ans-2-wrap" class="hidden" style="margin-top:5px; padding-left: 20px; border-left: 2px solid #ccc; font-style: italic;"><b>Đáp án:</b> <span id="print-a2"></span></div>
         </div>
         <div style="margin-top: 60px; text-align: right; padding-right: 50px;">
             <p>............, ngày ...... tháng ...... năm 202...</p>
@@ -553,21 +559,26 @@
         if(t==='database-pool') renderPoolView();
     }
 
-    // --- CHỨC NĂNG MỚI: KHO TỰ LUẬN & IN ĐỀ ---
+    // --- CHỨC NĂNG MỚI: KHO TỰ LUẬN & IN ĐỀ (ĐÃ CẬP NHẬT THEO YÊU CẦU) ---
 
     function saveToPool(type) {
         const inputId = type === 'ly-luan' ? 'input-ly-luan' : 'input-ctct';
+        const ansId = type === 'ly-luan' ? 'input-ly-luan-ans' : 'input-ctct-ans';
         const storageKey = type === 'ly-luan' ? 'pool_ly_luan' : 'pool_ctct';
-        const content = document.getElementById(inputId).value.trim();
         
-        if(!content) return alert("Vui lòng nhập nội dung câu hỏi!");
+        const content = document.getElementById(inputId).value.trim();
+        const answer = document.getElementById(ansId).value.trim();
+        
+        if(!content || !answer) return alert("Vui lòng nhập đủ cả nội dung câu hỏi và đáp án!");
         
         let pool = JSON.parse(localStorage.getItem(storageKey)) || [];
-        pool.push(content);
+        // Lưu dưới dạng object {q: nội dung, a: đáp án}
+        pool.push({ q: content, a: answer });
         localStorage.setItem(storageKey, JSON.stringify(pool));
         
         document.getElementById(inputId).value = '';
-        alert("Đã lưu câu hỏi vào kho thành công!");
+        document.getElementById(ansId).value = '';
+        alert("Đã lưu vào kho dữ liệu thành công!");
         renderPoolView();
     }
 
@@ -578,47 +589,69 @@
         const containerLyLuan = document.getElementById('view-ly-luan');
         const containerCtct = document.getElementById('view-ctct');
         
-        containerLyLuan.innerHTML = poolLyLuan.length ? poolLyLuan.map((q, i) => `
-            <div style="padding:8px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; font-size: 0.85rem;">
-                <span>${i+1}. ${q}</span>
-                <button onclick="deleteFromPool('ly-luan', ${i})" style="color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
+        containerLyLuan.innerHTML = poolLyLuan.length ? poolLyLuan.map((item, i) => `
+            <div style="padding:10px; border-bottom:1px solid #eee; font-size: 0.85rem; position:relative;">
+                <div style="font-weight:bold; padding-right:30px;">${i+1}. ${item.q || item}</div>
+                <div style="color:#27ae60; font-size:0.75rem; margin-top:3px;">ĐÁP ÁN: ${item.a || '(Chưa có)'}</div>
+                <button onclick="deleteFromPool('ly-luan', ${i})" style="position:absolute; top:10px; right:5px; color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
             </div>`).join('') : '<p style="color:#999; text-align:center;">Kho trống</p>';
             
-        containerCtct.innerHTML = poolCtct.length ? poolCtct.map((q, i) => `
-            <div style="padding:8px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; font-size: 0.85rem;">
-                <span>${i+1}. ${q}</span>
-                <button onclick="deleteFromPool('ctct', ${i})" style="color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
+        containerCtct.innerHTML = poolCtct.length ? poolCtct.map((item, i) => `
+            <div style="padding:10px; border-bottom:1px solid #eee; font-size: 0.85rem; position:relative;">
+                <div style="font-weight:bold; padding-right:30px;">${i+1}. ${item.q || item}</div>
+                <div style="color:#27ae60; font-size:0.75rem; margin-top:3px;">ĐÁP ÁN: ${item.a || '(Chưa có)'}</div>
+                <button onclick="deleteFromPool('ctct', ${i})" style="position:absolute; top:10px; right:5px; color:red; border:none; background:none; cursor:pointer;"><i class="fas fa-trash"></i></button>
             </div>`).join('') : '<p style="color:#999; text-align:center;">Kho trống</p>';
     }
 
     function deleteFromPool(type, index) {
         const storageKey = type === 'ly-luan' ? 'pool_ly_luan' : 'pool_ctct';
         let pool = JSON.parse(localStorage.getItem(storageKey)) || [];
-        if(confirm("Bạn có chắc chắn muốn xoá câu hỏi này?")) {
+        if(confirm("Bạn có chắc chắn muốn xoá câu này?")) {
             pool.splice(index, 1);
             localStorage.setItem(storageKey, JSON.stringify(pool));
             renderPoolView();
         }
     }
 
-    function generateAndPrint() {
+    function generateAndPrint(isAnswerKey) {
         const poolLyLuan = JSON.parse(localStorage.getItem('pool_ly_luan')) || [];
         const poolCtct = JSON.parse(localStorage.getItem('pool_ctct')) || [];
         
         if(poolLyLuan.length === 0 || poolCtct.length === 0) {
-            return alert("Kho dữ liệu học phần lý luận hoặc CTĐ-CTCT đang trống. Vui lòng nhập dữ liệu trước!");
+            return alert("Kho dữ liệu đang trống. Vui lòng nhập câu hỏi và đáp án trước!");
         }
         
-        const q1 = poolLyLuan[Math.floor(Math.random() * poolLyLuan.length)];
-        const q2 = poolCtct[Math.floor(Math.random() * poolCtct.length)];
+        const item1 = poolLyLuan[Math.floor(Math.random() * poolLyLuan.length)];
+        const item2 = poolCtct[Math.floor(Math.random() * poolCtct.length)];
         
-        document.getElementById('print-q1').innerText = q1;
-        document.getElementById('print-q2').innerText = q2;
+        // Gán nội dung
+        document.getElementById('print-q1').innerText = item1.q || item1;
+        document.getElementById('print-q2').innerText = item2.q || item2;
+        
+        if(isAnswerKey) {
+            document.getElementById('print-title').innerText = "ĐÁP ÁN ĐỀ THI TỰ LUẬN";
+            document.getElementById('print-subtitle').classList.add('hidden');
+            document.getElementById('print-info-fields').classList.add('hidden');
+            document.getElementById('content-label').innerText = "NỘI DUNG CÂU HỎI VÀ ĐÁP ÁN:";
+            
+            document.getElementById('print-a1').innerText = item1.a || "(Chưa cập nhật đáp án)";
+            document.getElementById('print-a2').innerText = item2.a || "(Chưa cập nhật đáp án)";
+            document.getElementById('ans-1-wrap').classList.remove('hidden');
+            document.getElementById('ans-2-wrap').classList.remove('hidden');
+        } else {
+            document.getElementById('print-title').innerText = "ĐỀ THI KIỂM TRA";
+            document.getElementById('print-subtitle').classList.remove('hidden');
+            document.getElementById('print-info-fields').classList.remove('hidden');
+            document.getElementById('content-label').innerText = "NỘI DUNG ĐỀ THI:";
+            document.getElementById('ans-1-wrap').classList.add('hidden');
+            document.getElementById('ans-2-wrap').classList.add('hidden');
+        }
         
         window.print();
     }
 
-    // CÁC HÀM CŨ (GIỮ NGUYÊN)
+    // CÁC HÀM CŨ (GIỮ NGUYÊN TUYỆT ĐỐI)
     function startListeningResults() {
         db.ref('quiz_results/' + currentRoomID).on('value', (snapshot) => {
             const list = document.getElementById('admin-result-list'); list.innerHTML = '';
