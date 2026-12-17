@@ -423,13 +423,14 @@
         });
     }
 
-    function renderQRCodeBox(url) {
+    function renderQRCodeBox(url, fallbackText) {
         const qrContainer = document.getElementById('qrcode');
         qrContainer.innerHTML = "";
+        const safeText = (url && url.length <= 800) ? url : (fallbackText || currentRoomID);
         try {
             if (typeof QRCode !== 'undefined') {
                 new QRCode(qrContainer, {
-                    text: url,
+                    text: safeText,
                     width: 140,
                     height: 140,
                     correctLevel: QRCode.CorrectLevel.L
@@ -438,38 +439,88 @@
                 throw new Error("QRCode library not loaded");
             }
         } catch (err) {
+            try {
+                if (typeof QRCode !== 'undefined' && fallbackText) {
+                    qrContainer.innerHTML = "";
+                    new QRCode(qrContainer, {
+                        text: fallbackText,
+                        width: 140,
+                        height: 140,
+                        correctLevel: QRCode.CorrectLevel.L
+                    });
+                    return;
+                }
+            } catch (e2) {}
             const img = document.createElement('img');
             img.width = 140;
             img.height = 140;
             img.alt = "QR Code";
-            img.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(url)}`;
+            img.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(safeText)}`;
             qrContainer.innerHTML = "";
             qrContainer.appendChild(img);
         }
     }
 
-    function createExamQR() {
+    async function saveRoomToFirebase(roomId, config) {
+        const sdkPromise = db.ref('room_configs/' + roomId).set(config);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
+        try {
+            await Promise.race([sdkPromise, timeoutPromise]);
+        } catch (sdkErr) {
+            const resp = await fetch(`${firebaseConfig.databaseURL}/room_configs/${roomId}.json`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(config)
+            });
+            if (!resp.ok) {
+                const errData = await resp.json().catch(() => ({}));
+                throw new Error(errData.error || `HTTP ${resp.status}`);
+            }
+        }
+    }
+
+    async function createExamQR() {
         const filtered = bank.filter(q => (q.set || "Chung") === currentActiveSet);
         if(filtered.length === 0) return alert("Bộ đề này chưa có câu hỏi!");
         if(!currentRoomID) currentRoomID = document.getElementById('admin-room-id').value;
         const t = document.getElementById('set-time').value;
         const qCount = document.getElementById('set-qty').value;
         const config = JSON.parse(JSON.stringify({ setName: currentActiveSet, time: t, qty: qCount, questions: filtered }));
-        const baseUrl = (window.location.origin && window.location.origin !== 'null')
-            ? `${window.location.origin}${window.location.pathname}`
-            : window.location.href.split('?')[0];
-        const url = `${baseUrl}?room=${currentRoomID}`;
 
-        renderQRCodeBox(url);
+        let url = currentRoomID;
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+            url = `${window.location.origin}${window.location.pathname}?room=${currentRoomID}`;
+        } else if (window.location.protocol === 'file:') {
+            url = `${window.location.href.split('?')[0]}?room=${currentRoomID}`;
+        }
 
-        db.ref('room_configs/' + currentRoomID).set(config).then(() => {
-            renderQRCodeBox(url);
+        renderQRCodeBox(url, currentRoomID);
+
+        try {
+            await saveRoomToFirebase(currentRoomID, config);
             startListeningResults();
             alert(`Đã kích hoạt ID: ${currentRoomID} thành công!`);
-        }).catch((error) => {
+        } catch (error) {
             console.error(error);
-            alert("Lỗi kết nối máy chủ Firebase: " + (error.message || error));
-        });
+            const msg = error.message || String(error);
+            if (msg.toLowerCase().includes('permission') || msg.includes('401') || msg.includes('403')) {
+                alert("Không thể tạo phòng thi trên Firebase (Lỗi quyền truy cập: " + msg + ").\nVui lòng mở Firebase Console -> Realtime Database -> Rules và đặt '.read': true, '.write': true!");
+            } else {
+                alert("Lỗi kết nối máy chủ Firebase khi tạo phòng thi: " + msg);
+            }
+        }
+    }
+
+    async function loadRoomFromFirebase(roomInput) {
+        const sdkPromise = db.ref('room_configs/' + roomInput).once('value').then(snap => snap.exists() ? snap.val() : null);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
+        try {
+            return await Promise.race([sdkPromise, timeoutPromise]);
+        } catch (sdkErr) {
+            const resp = await fetch(`${firebaseConfig.databaseURL}/room_configs/${roomInput}.json`);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return await resp.json();
+        }
     }
 
     async function handleLogin() {
@@ -485,12 +536,17 @@
         const roomInput = document.getElementById('login-room-id-input').value.trim();
         if(!roomInput) return alert("Vui lòng nhập Mã kết nối phòng thi!");
         document.getElementById('login-btn').innerText = "ĐANG KẾT NỐI...";
-        const snapshot = await db.ref('room_configs/' + roomInput).once('value');
-        if(!snapshot.exists()) {
+        let config = null;
+        try {
+            config = await loadRoomFromFirebase(roomInput);
+        } catch (err) {
+            document.getElementById('login-btn').innerText = "ĐĂNG NHẬP";
+            return alert("Lỗi kết nối máy chủ Firebase: " + (err.message || err));
+        }
+        if(!config) {
             document.getElementById('login-btn').innerText = "ĐĂNG NHẬP";
             return alert("Mã kết nối phòng thi không chính xác!");
         }
-        const config = snapshot.val();
         const name = document.getElementById('user-name').value;
         const rank = document.getElementById('user-rank').value;
         const extra = document.getElementById('user-unit-extra').value;
