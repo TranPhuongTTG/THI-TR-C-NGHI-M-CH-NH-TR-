@@ -360,6 +360,8 @@
     let currentActiveSet = "Chung";
     let examQuestions = [], currentQ = 0, answers = [], timeLeft = 0, timer, userData = {}, isReview = false, startTimestamp = 0;
     let currentRoomID = "";
+    let resultsRef = null, resultsPollTimer = null, lastResultsHash = null;
+    window.unitCharts = window.unitCharts || {};
 
     window.onload = function() {
         const params = new URLSearchParams(window.location.search);
@@ -610,7 +612,25 @@
         document.getElementById(`nav-${idx}`).classList.add('active');
     }
 
-    function submitExam() {
+    async function saveResultToFirebase(roomId, resultData) {
+        const sdkPromise = db.ref('quiz_results/' + roomId).push(resultData);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
+        try {
+            await Promise.race([sdkPromise, timeoutPromise]);
+        } catch (sdkErr) {
+            const resp = await fetch(`${firebaseConfig.databaseURL}/quiz_results/${roomId}.json`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(resultData)
+            });
+            if (!resp.ok) {
+                const errData = await resp.json().catch(() => ({}));
+                throw new Error(errData.error || `HTTP ${resp.status}`);
+            }
+        }
+    }
+
+    async function submitExam() {
         if(!isReview && !confirm("Đồng chí chắc chắn nộp bài?")) return; clearInterval(timer);
         let timeUsed = Math.floor((Date.now() - startTimestamp) / 1000);
         let duration = `${Math.floor(timeUsed/60)}p ${timeUsed%60}s`;
@@ -618,16 +638,22 @@
         examQuestions.forEach((q, i) => { if(answers[i].sort().join(',') === q.correct.sort().join(',') && answers[i].length > 0) scoreCount++; });
         const final = (scoreCount/examQuestions.length)*10;
         const cls = final >= 8 ? "GIỎI" : final >= 6.5 ? "KHÁ" : final >= 5 ? "ĐẠT" : "KHÔNG ĐẠT";
-        db.ref('quiz_results/' + currentRoomID).push({ 
+        const resultData = { 
             date: new Date().toLocaleString('vi-VN'), duration, name: userData.name, unit: userData.unit, 
             extra: userData.extra, set: userData.setName, score: final.toFixed(1), correctCount: scoreCount, 
             totalQuestions: examQuestions.length, classification: cls 
-        });
+        };
         document.getElementById('quiz-area').classList.add('hidden');
         document.getElementById('result-area').classList.remove('hidden');
         document.getElementById('res-grade').innerText = cls;
         document.getElementById('res-grade').style.color = final >= 5 ? "var(--success)" : "var(--danger)";
         document.getElementById('res-summary').innerHTML = `<b>Thí sinh:</b> ${userData.name}<br><b>Điểm:</b> <span style="color:red; font-weight:bold">${final.toFixed(1)}</span><br><b>Đúng:</b> ${scoreCount}/${examQuestions.length} câu<br><b>Thời gian:</b> ${duration}`;
+        try {
+            await saveResultToFirebase(currentRoomID, resultData);
+        } catch (err) {
+            console.error(err);
+            alert("Lỗi gửi kết quả lên máy chủ: " + (err.message || err));
+        }
     }
 
     function startReview() {
@@ -741,31 +767,96 @@
     }
 
     // CÁC HÀM CŨ (GIỮ NGUYÊN TUYỆT ĐỐI)
-    function startListeningResults() {
-        db.ref('quiz_results/' + currentRoomID).on('value', (snapshot) => {
-            const list = document.getElementById('admin-result-list'); list.innerHTML = '';
-            const container = document.getElementById('unit-charts-container'); container.innerHTML = '';
-            if(snapshot.exists()) {
-                const rawData = Object.values(snapshot.val());
-                rawData.sort((a, b) => a.unit.localeCompare(b.unit) || a.extra.localeCompare(b.extra));
-                let unitGroup = {};
-                rawData.forEach(res => {
-                    if(!unitGroup[res.unit]) unitGroup[res.unit] = { "GIỎI": 0, "KHÁ": 0, "ĐẠT": 0, "KHÔNG ĐẠT": 0, total: 0 };
-                    unitGroup[res.unit][res.classification]++; unitGroup[res.unit].total++;
-                    list.innerHTML += `<tr><td>${res.unit}</td><td>${res.extra || ''}</td><td>${res.name}</td><td>${res.set}</td><td style="text-align:center">${res.correctCount}/${res.totalQuestions}</td><td style="color:red; font-weight:bold">${res.score}</td><td>${res.classification}</td><td>${res.date}</td><td>${res.duration}</td></tr>`;
-                });
-                Object.keys(unitGroup).forEach(unitName => {
-                    const canvasId = `chart-${unitName.replace(/\s/g, '')}`;
-                    container.innerHTML += `<div class="chart-card"><h4>${unitName}</h4><canvas id="${canvasId}"></canvas></div>`;
-                    setTimeout(() => renderUnitChart(canvasId, unitGroup[unitName]), 100);
-                });
-            }
+    function renderResultsData(val) {
+        const currentHash = JSON.stringify(val || null);
+        if (currentHash === lastResultsHash) return;
+        lastResultsHash = currentHash;
+
+        const list = document.getElementById('admin-result-list');
+        const container = document.getElementById('unit-charts-container');
+        Object.keys(window.unitCharts).forEach(k => {
+            try { window.unitCharts[k].destroy(); } catch (e) {}
+            delete window.unitCharts[k];
         });
+
+        if(!val) {
+            list.innerHTML = '';
+            container.innerHTML = '';
+            return;
+        }
+
+        const rawData = Object.values(val);
+        rawData.sort((a, b) => (a.unit || '').localeCompare(b.unit || '') || (a.extra || '').localeCompare(b.extra || ''));
+        let unitGroup = {};
+        let rowsHtml = '';
+        rawData.forEach(res => {
+            const u = res.unit || 'Khác';
+            const cls = res.classification || 'KHÔNG ĐẠT';
+            if(!unitGroup[u]) unitGroup[u] = { "GIỎI": 0, "KHÁ": 0, "ĐẠT": 0, "KHÔNG ĐẠT": 0, total: 0 };
+            if(unitGroup[u][cls] === undefined) unitGroup[u][cls] = 0;
+            unitGroup[u][cls]++; unitGroup[u].total++;
+            rowsHtml += `<tr><td>${u}</td><td>${res.extra || ''}</td><td>${res.name || ''}</td><td>${res.set || ''}</td><td style="text-align:center">${res.correctCount}/${res.totalQuestions}</td><td style="color:red; font-weight:bold">${res.score}</td><td>${cls}</td><td>${res.date || ''}</td><td>${res.duration || ''}</td></tr>`;
+        });
+        list.innerHTML = rowsHtml;
+
+        let chartsHtml = '';
+        Object.keys(unitGroup).forEach((unitName, idx) => {
+            const canvasId = `chart-${idx}-${unitName.replace(/[^a-zA-Z0-9]/g, '')}`;
+            chartsHtml += `<div class="chart-card"><h4>${unitName}</h4><canvas id="${canvasId}"></canvas></div>`;
+        });
+        container.innerHTML = chartsHtml;
+
+        setTimeout(() => {
+            Object.keys(unitGroup).forEach((unitName, idx) => {
+                const canvasId = `chart-${idx}-${unitName.replace(/[^a-zA-Z0-9]/g, '')}`;
+                if(document.getElementById(canvasId)) renderUnitChart(canvasId, unitGroup[unitName]);
+            });
+        }, 100);
+    }
+
+    async function loadResultsFromFirebase(roomId) {
+        const sdkPromise = db.ref('quiz_results/' + roomId).once('value').then(snap => snap.exists() ? snap.val() : null);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
+        try {
+            return await Promise.race([sdkPromise, timeoutPromise]);
+        } catch (sdkErr) {
+            const resp = await fetch(`${firebaseConfig.databaseURL}/quiz_results/${roomId}.json`);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return await resp.json();
+        }
+    }
+
+    function startListeningResults() {
+        if(!currentRoomID) currentRoomID = document.getElementById('admin-room-id').value;
+        if(resultsRef) { try { resultsRef.off(); } catch (e) {} }
+        if(resultsPollTimer) { clearInterval(resultsPollTimer); resultsPollTimer = null; }
+        lastResultsHash = null;
+
+        resultsRef = db.ref('quiz_results/' + currentRoomID);
+        resultsRef.on('value', (snapshot) => {
+            renderResultsData(snapshot.exists() ? snapshot.val() : null);
+        }, (err) => {
+            console.error(err);
+        });
+
+        const fetchLatest = () => {
+            fetch(`${firebaseConfig.databaseURL}/quiz_results/${currentRoomID}.json`)
+                .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+                .then(val => renderResultsData(val))
+                .catch(e => console.error(e));
+        };
+        fetchLatest();
+        resultsPollTimer = setInterval(() => {
+            if (!document.getElementById('tab-results').classList.contains('hidden')) {
+                fetchLatest();
+            }
+        }, 4000);
     }
 
     function renderUnitChart(id, stats) {
         const ctx = document.getElementById(id).getContext('2d');
-        new Chart(ctx, { type: 'pie', data: { labels: ['Giỏi', 'Khá', 'Đạt', 'K.Đạt'], datasets: [{ data: [stats["GIỎI"], stats["KHÁ"], stats["ĐẠT"], stats["KHÔNG ĐẠT"]], backgroundColor: ['#27ae60', '#2980b9', '#f1c40f', '#c0392b'] }] }, options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } } } });
+        if(window.unitCharts[id]) { try { window.unitCharts[id].destroy(); } catch (e) {} }
+        window.unitCharts[id] = new Chart(ctx, { type: 'pie', data: { labels: ['Giỏi', 'Khá', 'Đạt', 'K.Đạt'], datasets: [{ data: [stats["GIỎI"], stats["KHÁ"], stats["ĐẠT"], stats["KHÔNG ĐẠT"]], backgroundColor: ['#27ae60', '#2980b9', '#f1c40f', '#c0392b'] }] }, options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } } } });
     }
 
     function saveQuestion() {
@@ -780,14 +871,15 @@
         clearAdminForm(); renderAdmin();
     }
 
-    function exportResultsToExcel() {
+    async function exportResultsToExcel() {
         const table = document.getElementById('table-results');
         const wb = XLSX.utils.book_new();
         const wsDetails = XLSX.utils.table_to_sheet(table);
         XLSX.utils.book_append_sheet(wb, wsDetails, "Danh sách chi tiết");
-        db.ref('quiz_results/' + currentRoomID).once('value', (snapshot) => {
-            if(!snapshot.exists()) return;
-            const data = Object.values(snapshot.val());
+        try {
+            const val = await loadResultsFromFirebase(currentRoomID);
+            if(!val) return alert("Chưa có dữ liệu kết quả để xuất!");
+            const data = Object.values(val);
             let statsData = {};
             data.forEach(r => {
                 if(!statsData[r.unit]) statsData[r.unit] = { unit: r.unit, gioi:0, kha:0, dat:0, ko:0, total:0 };
@@ -802,7 +894,9 @@
             const wsStats = XLSX.utils.aoa_to_sheet(statsRows);
             XLSX.utils.book_append_sheet(wb, wsStats, "Thống kê phân loại");
             XLSX.writeFile(wb, `KetQuaThi_${currentRoomID}.xlsx`);
-        });
+        } catch (err) {
+            alert("Lỗi tải dữ liệu xuất Excel: " + (err.message || err));
+        }
     }
 
     function clearAdminForm() { document.getElementById('admin-q').value = ''; ['a','b','c','d'].forEach(l => document.getElementById('admin-'+l).value = ''); document.querySelectorAll('.correct-check').forEach(cb => cb.checked = false); document.getElementById('edit-index').value = "-1"; }
@@ -821,7 +915,18 @@
             b.onclick = () => loadQ(i); nav.appendChild(b);
         });
     }
-    function clearResultsCloud() { if(confirm("Xoá dữ liệu trên máy chủ?")) db.ref('quiz_results/' + currentRoomID).remove(); }
+    async function clearResultsCloud() {
+        if(!confirm("Xoá dữ liệu trên máy chủ?")) return;
+        try {
+            const sdkPromise = db.ref('quiz_results/' + currentRoomID).remove();
+            const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
+            await Promise.race([sdkPromise, timeoutPromise]);
+        } catch (e) {
+            await fetch(`${firebaseConfig.databaseURL}/quiz_results/${currentRoomID}.json`, { method: 'DELETE' });
+        }
+        lastResultsHash = null;
+        renderResultsData(null);
+    }
 </script>
 </body>
 </html>
