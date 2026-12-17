@@ -25,7 +25,7 @@
         }
         body { 
             font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); margin: 0; overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column; 
-            -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
+            -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; user-select: text;
         }
         .hidden { display: none !important; }
 
@@ -111,7 +111,7 @@
         }
     </style>
 </head>
-<body oncontextmenu="return false;">
+<body>
 
     <div id="login-screen" class="overlay">
         <div class="card">
@@ -371,10 +371,10 @@
         renderPoolView();
     };
 
-    // NGĂN CHẶN F12, CHUỘT PHẢI
+    // NGĂN CHẶN F12, LƯU TRANG (CHO PHÉP COPY/PASTE)
     document.addEventListener('keydown', function(e) {
         if (e.keyCode == 123 || (e.ctrlKey && e.shiftKey && (e.keyCode == 73 || e.keyCode == 74)) || (e.ctrlKey && e.keyCode == 85)) e.preventDefault();
-        if (e.ctrlKey && (e.keyCode == 67 || e.keyCode == 86 || e.keyCode == 83)) e.preventDefault();
+        if (e.ctrlKey && e.keyCode == 83) e.preventDefault();
     });
 
     function updateHint() {
