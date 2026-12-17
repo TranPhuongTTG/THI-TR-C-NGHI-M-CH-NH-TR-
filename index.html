@@ -234,10 +234,10 @@
                         <button class="btn-red" style="width: 100%;" onclick="saveToPool('ly-luan')">LƯU VÀO KHO LÝ LUẬN</button>
                     </div>
                     <div style="background:#f9f9f9; padding: 15px; border-radius: 10px; border: 1px solid #ddd;">
-                        <label style="color: var(--navy); font-size: 1rem;">Học phần CTĐ-CTCT:</label>
-                        <textarea id="input-ctct" rows="3" style="width:100%; margin: 5px 0;" placeholder="Nhập câu hỏi CTĐ-CTCT..."></textarea>
-                        <textarea id="input-ctct-ans" rows="4" style="width:100%; margin: 5px 0; border: 1px solid #27ae60;" placeholder="Nhập ĐÁP ÁN CTĐ-CTCT..."></textarea>
-                        <button class="btn-red" style="width: 100%;" onclick="saveToPool('ctct')">LƯU VÀO KHO CTĐ-CTCT</button>
+                        <label style="color: var(--navy); font-size: 1rem;">Xử trí tình huống:</label>
+                        <textarea id="input-ctct" rows="3" style="width:100%; margin: 5px 0;" placeholder="Nhập câu hỏi xử trí tình huống..."></textarea>
+                        <textarea id="input-ctct-ans" rows="4" style="width:100%; margin: 5px 0; border: 1px solid #27ae60;" placeholder="Nhập ĐÁP ÁN xử trí tình huống..."></textarea>
+                        <button class="btn-red" style="width: 100%;" onclick="saveToPool('ctct')">LƯU VÀO KHO XỬ TRÍ TÌNH HUỐNG</button>
                     </div>
                 </div>
                 <div style="margin-top:30px; text-align: center; border-top: 2px dashed #ccc; padding-top: 20px; display: flex; justify-content: center; gap: 20px;">
@@ -256,7 +256,7 @@
                         <div id="view-ly-luan" style="height: 400px; overflow-y: auto; border: 1px solid #ddd; background: white; padding: 10px;"></div>
                     </div>
                     <div>
-                        <h4 style="background:var(--blue-main); color:white; padding: 10px; margin:0; border-radius: 5px 5px 0 0;">Học phần CTĐ-CTCT</h4>
+                        <h4 style="background:var(--blue-main); color:white; padding: 10px; margin:0; border-radius: 5px 5px 0 0;">Xử trí tình huống</h4>
                         <div id="view-ctct" style="height: 400px; overflow-y: auto; border: 1px solid #ddd; background: white; padding: 10px;"></div>
                     </div>
                 </div>
@@ -291,7 +291,7 @@
             <p><strong>Câu 1 (Lý luận):</strong> <span id="print-q1"></span></p>
             <div id="ans-1-wrap" class="hidden" style="margin-top:5px; padding-left: 20px; border-left: 2px solid #ccc; font-style: italic;"><b>Đáp án:</b> <span id="print-a1"></span></div>
             
-            <p style="margin-top:20px;"><strong>Câu 2 (CTĐ-CTCT):</strong> <span id="print-q2"></span></p>
+            <p style="margin-top:20px;"><strong>Câu 2 (Xử trí tình huống):</strong> <span id="print-q2"></span></p>
             <div id="ans-2-wrap" class="hidden" style="margin-top:5px; padding-left: 20px; border-left: 2px solid #ccc; font-style: italic;"><b>Đáp án:</b> <span id="print-a2"></span></div>
         </div>
         <div style="margin-top: 60px; text-align: right; padding-right: 50px;">
@@ -357,11 +357,73 @@
     
     let bank = JSON.parse(localStorage.getItem('army_bank_v_final')) || [];
     let setRoomMap = JSON.parse(localStorage.getItem('army_set_room_map')) || {}; 
+    const initialLocalUpdatedAt = parseInt(localStorage.getItem('army_data_updated_at') || '0', 10);
     let currentActiveSet = "Chung";
     let examQuestions = [], currentQ = 0, answers = [], timeLeft = 0, timer, userData = {}, isReview = false, startTimestamp = 0;
     let currentRoomID = "";
     let resultsRef = null, resultsPollTimer = null, lastResultsHash = null;
     window.unitCharts = window.unitCharts || {};
+
+    async function syncAppDataToFirebase(updateTimestamp = true) {
+        const now = updateTimestamp ? Date.now() : (parseInt(localStorage.getItem('army_data_updated_at') || '0', 10) || Date.now());
+        if (updateTimestamp) localStorage.setItem('army_data_updated_at', String(now));
+        const payload = JSON.parse(JSON.stringify({
+            bank: bank || [],
+            setRoomMap: setRoomMap || {},
+            poolLyLuan: JSON.parse(localStorage.getItem('pool_ly_luan')) || [],
+            poolCtct: JSON.parse(localStorage.getItem('pool_ctct')) || [],
+            updatedAt: now
+        }));
+        try {
+            await fetch(`${firebaseConfig.databaseURL}/room_configs/_app_data.json`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function loadAppDataFromFirebase() {
+        try {
+            const resp = await fetch(`${firebaseConfig.databaseURL}/room_configs/_app_data.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!resp.ok) return;
+            const cloud = await resp.json();
+            const localUpdated = parseInt(localStorage.getItem('army_data_updated_at') || '0', 10);
+            if (!cloud) {
+                const p1 = JSON.parse(localStorage.getItem('pool_ly_luan')) || [];
+                const p2 = JSON.parse(localStorage.getItem('pool_ctct')) || [];
+                if (bank.length > 0 || p1.length > 0 || p2.length > 0) {
+                    await syncAppDataToFirebase(true);
+                }
+                return;
+            }
+            if ((cloud.updatedAt || 0) >= localUpdated) {
+                if (Array.isArray(cloud.bank)) {
+                    bank = cloud.bank;
+                    localStorage.setItem('army_bank_v_final', JSON.stringify(bank));
+                }
+                if (cloud.setRoomMap && typeof cloud.setRoomMap === 'object') {
+                    setRoomMap = cloud.setRoomMap;
+                    localStorage.setItem('army_set_room_map', JSON.stringify(setRoomMap));
+                }
+                if (Array.isArray(cloud.poolLyLuan)) {
+                    localStorage.setItem('pool_ly_luan', JSON.stringify(cloud.poolLyLuan));
+                }
+                if (Array.isArray(cloud.poolCtct)) {
+                    localStorage.setItem('pool_ctct', JSON.stringify(cloud.poolCtct));
+                }
+                if (cloud.updatedAt) localStorage.setItem('army_data_updated_at', String(cloud.updatedAt));
+                renderAdmin();
+                renderPoolView();
+            } else {
+                await syncAppDataToFirebase(false);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
 
     window.onload = function() {
         const params = new URLSearchParams(window.location.search);
@@ -371,6 +433,7 @@
         }
         renderAdmin();
         renderPoolView();
+        loadAppDataFromFirebase();
     };
 
     // NGĂN CHẶN F12, LƯU TRANG (CHO PHÉP COPY/PASTE)
@@ -401,7 +464,7 @@
         addBtn.innerText = '+';
         addBtn.onclick = () => {
             const newName = prompt("Nhập tên bộ đề mới:");
-            if(newName) { currentActiveSet = newName; renderAdmin(); }
+            if(newName) { currentActiveSet = newName; renderAdmin(); syncAppDataToFirebase(); }
         };
         menu.appendChild(addBtn);
     }
@@ -500,6 +563,7 @@
 
         try {
             await saveRoomToFirebase(currentRoomID, config);
+            syncAppDataToFirebase();
             startListeningResults();
             alert(`Đã kích hoạt ID: ${currentRoomID} thành công!`);
         } catch (error) {
@@ -519,7 +583,7 @@
         try {
             return await Promise.race([sdkPromise, timeoutPromise]);
         } catch (sdkErr) {
-            const resp = await fetch(`${firebaseConfig.databaseURL}/room_configs/${roomInput}.json`);
+            const resp = await fetch(`${firebaseConfig.databaseURL}/room_configs/${roomInput}.json?t=${Date.now()}`, { cache: 'no-store' });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             return await resp.json();
         }
@@ -532,7 +596,9 @@
             if(pw === "HQL123") {
                 document.getElementById('login-screen').classList.add('hidden');
                 document.getElementById('admin-screen').classList.remove('hidden');
-                renderAdmin(); return;
+                renderAdmin();
+                await loadAppDataFromFirebase();
+                return;
             } else return alert("Sai mật khẩu Admin!");
         }
         const roomInput = document.getElementById('login-room-id-input').value.trim();
@@ -613,7 +679,8 @@
     }
 
     async function saveResultToFirebase(roomId, resultData) {
-        const sdkPromise = db.ref('quiz_results/' + roomId).push(resultData);
+        const cleanData = JSON.parse(JSON.stringify(resultData));
+        const sdkPromise = db.ref('quiz_results/' + roomId).push(cleanData);
         const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 5000));
         try {
             await Promise.race([sdkPromise, timeoutPromise]);
@@ -621,7 +688,7 @@
             const resp = await fetch(`${firebaseConfig.databaseURL}/quiz_results/${roomId}.json`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(resultData)
+                body: JSON.stringify(cleanData)
             });
             if (!resp.ok) {
                 const errData = await resp.json().catch(() => ({}));
@@ -693,6 +760,7 @@
         
         document.getElementById(inputId).value = '';
         document.getElementById(ansId).value = '';
+        syncAppDataToFirebase();
         alert("Đã lưu vào kho dữ liệu thành công!");
         renderPoolView();
     }
@@ -725,6 +793,7 @@
         if(confirm("Bạn có chắc chắn muốn xoá câu này?")) {
             pool.splice(index, 1);
             localStorage.setItem(storageKey, JSON.stringify(pool));
+            syncAppDataToFirebase();
             renderPoolView();
         }
     }
@@ -820,7 +889,7 @@
         try {
             return await Promise.race([sdkPromise, timeoutPromise]);
         } catch (sdkErr) {
-            const resp = await fetch(`${firebaseConfig.databaseURL}/quiz_results/${roomId}.json`);
+            const resp = await fetch(`${firebaseConfig.databaseURL}/quiz_results/${roomId}.json?t=${Date.now()}`, { cache: 'no-store' });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             return await resp.json();
         }
@@ -840,7 +909,7 @@
         });
 
         const fetchLatest = () => {
-            fetch(`${firebaseConfig.databaseURL}/quiz_results/${currentRoomID}.json`)
+            fetch(`${firebaseConfig.databaseURL}/quiz_results/${currentRoomID}.json?t=${Date.now()}`, { cache: 'no-store' })
                 .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
                 .then(val => renderResultsData(val))
                 .catch(e => console.error(e));
@@ -868,6 +937,7 @@
         const item = {q, opts, correct, set: currentActiveSet};
         if(editIdx === -1) bank.push(item); else bank[editIdx] = item;
         localStorage.setItem('army_bank_v_final', JSON.stringify(bank));
+        syncAppDataToFirebase();
         clearAdminForm(); renderAdmin();
     }
 
@@ -900,7 +970,7 @@
     }
 
     function clearAdminForm() { document.getElementById('admin-q').value = ''; ['a','b','c','d'].forEach(l => document.getElementById('admin-'+l).value = ''); document.querySelectorAll('.correct-check').forEach(cb => cb.checked = false); document.getElementById('edit-index').value = "-1"; }
-    function deleteQ(i) { if(confirm("Xóa?")) { bank.splice(i, 1); localStorage.setItem('army_bank_v_final', JSON.stringify(bank)); renderAdmin(); } }
+    function deleteQ(i) { if(confirm("Xóa?")) { bank.splice(i, 1); localStorage.setItem('army_bank_v_final', JSON.stringify(bank)); syncAppDataToFirebase(); renderAdmin(); } }
     function editQ(i) {
         const item = bank[i]; document.getElementById('admin-q').value = item.q;
         item.opts.forEach((o, idx) => document.getElementById('admin-'+['a','b','c','d'][idx]).value = o);
