@@ -423,19 +423,52 @@
         });
     }
 
+    function renderQRCodeBox(url) {
+        const qrContainer = document.getElementById('qrcode');
+        qrContainer.innerHTML = "";
+        try {
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(qrContainer, {
+                    text: url,
+                    width: 140,
+                    height: 140,
+                    correctLevel: QRCode.CorrectLevel.L
+                });
+            } else {
+                throw new Error("QRCode library not loaded");
+            }
+        } catch (err) {
+            const img = document.createElement('img');
+            img.width = 140;
+            img.height = 140;
+            img.alt = "QR Code";
+            img.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(url)}`;
+            qrContainer.innerHTML = "";
+            qrContainer.appendChild(img);
+        }
+    }
+
     function createExamQR() {
         const filtered = bank.filter(q => (q.set || "Chung") === currentActiveSet);
         if(filtered.length === 0) return alert("Bộ đề này chưa có câu hỏi!");
+        if(!currentRoomID) currentRoomID = document.getElementById('admin-room-id').value;
         const t = document.getElementById('set-time').value;
         const qCount = document.getElementById('set-qty').value;
-        const config = { setName: currentActiveSet, time: t, qty: qCount, questions: filtered };
+        const config = JSON.parse(JSON.stringify({ setName: currentActiveSet, time: t, qty: qCount, questions: filtered }));
+        const baseUrl = (window.location.origin && window.location.origin !== 'null')
+            ? `${window.location.origin}${window.location.pathname}`
+            : window.location.href.split('?')[0];
+        const url = `${baseUrl}?room=${currentRoomID}`;
+
+        renderQRCodeBox(url);
+
         db.ref('room_configs/' + currentRoomID).set(config).then(() => {
-            const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomID}`;
-            const qrContainer = document.getElementById('qrcode');
-            qrContainer.innerHTML = "";
-            new QRCode(qrContainer, { text: url, width: 140, height: 140 });
+            renderQRCodeBox(url);
             startListeningResults();
             alert(`Đã kích hoạt ID: ${currentRoomID} thành công!`);
+        }).catch((error) => {
+            console.error(error);
+            alert("Lỗi kết nối máy chủ Firebase: " + (error.message || error));
         });
     }
 
